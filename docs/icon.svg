@@ -1,38 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
   <defs>
-    <linearGradient id="tile" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#222730"/>
-      <stop offset="1" stop-color="#14171D"/>
+    <linearGradient id="d-bg" x1="36" y1="16" x2="220" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5B7CE8"/>
+      <stop offset="0.52" stop-color="#3C59C2"/>
+      <stop offset="1" stop-color="#233789"/>
     </linearGradient>
-    <linearGradient id="rim" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF" stop-opacity="0.16"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    <radialGradient id="d-glow" cx="0.25" cy="0.18" r="0.72">
+      <stop offset="0" stop-color="#B9CEFF" stop-opacity="0.48"/>
+      <stop offset="1" stop-color="#233789" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="d-rim" x1="128" y1="14" x2="128" y2="242" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.06"/>
     </linearGradient>
-    <filter id="sh" x="0" y="0" width="256" height="256" filterUnits="userSpaceOnUse">
-      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#090B0E" flood-opacity="0.45"/>
+    <linearGradient id="d-body" x1="60" y1="62" x2="196" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.72" stop-color="#EEF2FA"/>
+      <stop offset="1" stop-color="#D4DEF2"/>
+    </linearGradient>
+    <linearGradient id="d-pill" x1="56" y1="54" x2="132" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#86E3B6"/>
+      <stop offset="1" stop-color="#41A879"/>
+    </linearGradient>
+    <filter id="d-sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#101D54" flood-opacity="0.38"/>
+    </filter>
+    <filter id="d-tile-sh" x="-10%" y="-8%" width="120%" height="124%">
+      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#111E59" flood-opacity="0.28"/>
     </filter>
   </defs>
-  <g filter="url(#sh)">
-    <rect x="20" y="16" width="216" height="216" rx="52" fill="url(#tile)"/>
-    <rect x="20.75" y="16.75" width="214.5" height="214.5" rx="51.25" stroke="url(#rim)" stroke-width="1.5"/>
+  <g filter="url(#d-tile-sh)">
+    <path d="M128 14C214 14 242 42 242 128C242 214 214 242 128 242C42 242 14 214 14 128C14 42 42 14 128 14Z" fill="url(#d-bg)"/>
+    <path d="M128 14C214 14 242 42 242 128C242 214 214 242 128 242C42 242 14 214 14 128C14 42 42 14 128 14Z" fill="url(#d-glow)"/>
+    <path d="M128 15.2C213 15.2 240.8 43 240.8 128C240.8 213 213 240.8 128 240.8C43 240.8 15.2 213 15.2 128C15.2 43 43 15.2 128 15.2Z" stroke="url(#d-rim)" stroke-width="2.4"/>
   </g>
-  <g stroke="#8FBEA5" stroke-width="7.5" stroke-linecap="round">
-    <line x1="128" y1="176" x2="128" y2="206"/>
-    <line x1="145" y1="174" x2="155" y2="198"/>
-    <line x1="161" y1="166" x2="176" y2="186"/>
-    <line x1="172" y1="154" x2="190" y2="167"/>
-    <line x1="111" y1="174" x2="101" y2="196"/>
-    <line x1="95" y1="166" x2="80" y2="184"/>
-    <line x1="84" y1="154" x2="66" y2="166"/>
-    <line x1="77" y1="138" x2="54" y2="144"/>
-    <line x1="76" y1="120" x2="50" y2="117"/>
-    <line x1="80" y1="102" x2="56" y2="92"/>
-    <line x1="90" y1="87" x2="72" y2="72"/>
+  <g filter="url(#d-sh)">
+    <rect x="52" y="54" width="76" height="36" rx="18" fill="url(#d-pill)"/>
+    <path d="M148 54 H182 A22 22 0 0 1 204 76 V180 A22 22 0 0 1 182 202 H74 A22 22 0 0 1 52 180 V124 A22 22 0 0 1 74 102 H112 A24 24 0 0 0 136 78 V66 A12 12 0 0 1 148 54 Z" fill="url(#d-body)"/>
   </g>
-  <path d="M128 60 A64 64 0 0 1 186 151" stroke="#7D8FD4" stroke-width="11" stroke-linecap="round"/>
-  <circle cx="128" cy="124" r="46" fill="#F4F6FA"/>
-  <g fill="#3B725A">
-    <ellipse cx="121" cy="116" rx="6.5" ry="11.5" transform="rotate(-12 121 116)"/>
-    <ellipse cx="135" cy="129" rx="6.5" ry="11.5" transform="rotate(10 135 129)"/>
+  <g>
+    <rect x="72" y="122" width="66" height="22" rx="11" fill="#41A879"/>
+    <circle cx="171" cy="133" r="11" fill="#C4D4F7"/>
+    <circle cx="83" cy="167" r="11" fill="#C4D4F7"/>
+    <rect x="112" y="156" width="70" height="22" rx="11" fill="#3C59C2"/>
   </g>
 </svg>
