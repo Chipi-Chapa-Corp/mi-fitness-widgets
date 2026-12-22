@@ -1,22 +1,43 @@
-# S5 Widgets
+<div align="center">
+  <img src="docs/icon.svg" width="88" height="88" alt="S5 Widgets">
+  <h1>S5 Widgets</h1>
+  <p><strong>Minimal matte Android widgets for Xiaomi Watch S5 via Health Connect.</strong></p>
 
-Minimal matte Android widgets for **Xiaomi Watch S5** (and any wearable writing to **Android Health Connect**), designed for Samsung One UI.
+  <p>
+    <a href="https://github.com/Chipi-Chapa-Corp/mi-fitness-widgets/releases/latest/download/s5-widgets-android.apk"><img src="docs/download-android.svg" width="216" alt="Download for Android (APK)"></a>
+  </p>
 
-## Widgets
+  <p>
+    <a href="https://github.com/Chipi-Chapa-Corp/mi-fitness-widgets/releases">All Releases</a>
+  </p>
+</div>
 
-- **24h Rhythm** (`2×2`) — matte step disc, sleep arc, radial hourly step bars
-- **Last Route** (`2×2`) — frameless GPS polyline with detached distance & duration pill
-- **Sleep Bars** (`4×2`) — 7-night horizontal sleep timeline with detached average pill
-- **Steps Calendar** (`4×3`) — dual-cutout monthly goal calendar with merged streak capsules and 4 trailing previous-month days
+<br>
 
-## Setup
+<p align="center">
+  <img src="docs/screenshots/widgets.webp" width="100%" alt="S5 Widgets in dark and light matte themes across One UI wallpapers">
+</p>
 
-1. Enable Health Connect write in **Mi Fitness** (`Profile → Third-party data → Health Connect`).
-2. Install the APK, open **S5**, grant Health Connect & background read permissions, and set battery usage to **Unrestricted**.
-3. Pin widgets from the app or One UI widget picker. Tapping any widget opens **Mi Fitness**; long-press → **Settings** customizes palette (`Material You`, `Sage`, `Mono`, `Sand`, `Cobalt`) and theme (`System`, `Light`, `Dark`) per instance.
+<p align="center">
+  <img src="docs/screenshots/setup.webp" width="48.5%" alt="Interactive Health Connect setup checklist and global style controls">&nbsp;&nbsp;<img src="docs/screenshots/customize.webp" width="48.5%" alt="Widget gallery and per-instance palette customizer">
+</p>
 
-## Build
+<br>
 
-```bash
+## Features
+
+- **4 signature matte widgets** — 24h Rhythm sunburst dial (`2×2`), frameless GPS Last Route (`2×2`), 7-night floating Sleep Bars (`4×2`), and dual-cutout Steps Calendar with merged streak capsules (`4×3`).
+- **Keeps stock Mi Fitness intact** — Reads locally from Android Health Connect so Pet Park, watchfaces, notifications, and firmware updates stay untouched.
+- **Material You + curated palettes** — Live Android 12+ wallpaper colors plus `Sage`, `Mono`, `Sand`, and `Cobalt`, configurable globally, per widget type, or per placed instance.
+- **Tap to open Mi Fitness** — Every widget launches Mi Fitness directly; long-press → **Settings** customizes that widget on the fly.
+- **Background sync** — Periodic 15-minute `WorkManager` refresh with `READ_HEALTH_DATA_IN_BACKGROUND`.
+
+## Build from source
+
+```sh
 ./gradlew testDebugUnitTest assembleRelease
 ```
+
+## License
+
+[MIT](LICENSE).
