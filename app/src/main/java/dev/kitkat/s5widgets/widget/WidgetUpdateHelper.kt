@@ -7,11 +7,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import dev.kitkat.s5widgets.R
@@ -23,7 +27,7 @@ import dev.kitkat.s5widgets.render.FloatingRouteRenderer
 import dev.kitkat.s5widgets.render.FloatingSleepRenderer
 import dev.kitkat.s5widgets.render.NotchedCalendarRenderer
 import dev.kitkat.s5widgets.render.SunburstDialRenderer
-import dev.kitkat.s5widgets.ui.MainActivity
+import dev.kitkat.s5widgets.ui.LaunchMiFitnessActivity
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -31,6 +35,9 @@ import kotlin.math.roundToInt
 object WidgetUpdateHelper {
 
     private const val PERIODIC_WORK_NAME = "s5_widgets_periodic_sync"
+    private const val IMMEDIATE_WORK_NAME = "s5_widgets_immediate_sync"
+    private const val POST_LAUNCH_FAST_WORK = "s5_widgets_post_launch_fast"
+    private const val POST_LAUNCH_LATE_WORK = "s5_widgets_post_launch_late"
     private const val ALARM_REQUEST_CODE = 7001
     private const val ALARM_INTERVAL_MS = 15L * 60L * 1000L
     private val MI_FITNESS_PACKAGES = listOf("com.xiaomi.wearable", "com.mi.health")
@@ -65,6 +72,33 @@ object WidgetUpdateHelper {
             request
         )
         scheduleNextAlarm(appContext)
+    }
+
+    fun enqueueImmediateSync(context: Context) {
+        val appContext = context.applicationContext
+        val builder = OneTimeWorkRequestBuilder<WidgetSyncWorker>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            IMMEDIATE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            builder.build()
+        )
+    }
+
+    fun schedulePostMiFitnessSync(context: Context) {
+        val appContext = context.applicationContext
+        val wm = WorkManager.getInstance(appContext)
+        val fast = OneTimeWorkRequestBuilder<WidgetSyncWorker>()
+            .setInitialDelay(12, TimeUnit.SECONDS)
+            .build()
+        val late = OneTimeWorkRequestBuilder<WidgetSyncWorker>()
+            .setInitialDelay(45, TimeUnit.SECONDS)
+            .build()
+        wm.enqueueUniqueWork(POST_LAUNCH_FAST_WORK, ExistingWorkPolicy.REPLACE, fast)
+        wm.enqueueUniqueWork(POST_LAUNCH_LATE_WORK, ExistingWorkPolicy.REPLACE, late)
+        schedulePeriodicSync(appContext)
     }
 
     fun scheduleNextAlarm(context: Context) {
@@ -205,8 +239,8 @@ object WidgetUpdateHelper {
     }
 
     private fun buildOpenAppPendingIntent(context: Context, appWidgetId: Int): PendingIntent {
-        val openIntent = (findMiFitnessIntent(context) ?: Intent(context, MainActivity::class.java)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val openIntent = Intent(context, LaunchMiFitnessActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         }
         return PendingIntent.getActivity(
             context,

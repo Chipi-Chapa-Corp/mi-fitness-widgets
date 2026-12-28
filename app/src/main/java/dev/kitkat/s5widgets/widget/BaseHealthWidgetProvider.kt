@@ -8,10 +8,6 @@ import android.os.Bundle
 import dev.kitkat.s5widgets.data.HealthRepository
 import dev.kitkat.s5widgets.model.WidgetKind
 import dev.kitkat.s5widgets.model.WidgetPrefs
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 abstract class BaseHealthWidgetProvider(private val kind: WidgetKind) : AppWidgetProvider() {
@@ -53,27 +49,12 @@ abstract class BaseHealthWidgetProvider(private val kind: WidgetKind) : AppWidge
         if (intent.action == ACTION_REFRESH) {
             WidgetUpdateHelper.schedulePeriodicSync(context)
             WidgetUpdateHelper.updateAllWidgets(context)
-            triggerAsyncRefresh(context)
+            WidgetUpdateHelper.enqueueImmediateSync(context)
         }
     }
 
     private fun triggerAsyncRefresh(context: Context) {
-        val appContext = context.applicationContext
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val fresh = withTimeoutOrNull(8_500L) {
-                    runCatching {
-                        HealthRepository(appContext).refreshFromHealthConnect(isBackground = true)
-                    }.getOrNull()
-                }
-                if (fresh != null) {
-                    WidgetUpdateHelper.updateAllWidgets(appContext, fresh)
-                }
-            } finally {
-                pending.finish()
-            }
-        }
+        WidgetUpdateHelper.enqueueImmediateSync(context)
     }
 
     companion object {
@@ -103,6 +84,10 @@ class NotchedCalendarWidget : BaseHealthWidgetProvider(WidgetKind.CALENDAR) {
 
                 val manager = AppWidgetManager.getInstance(context)
                 WidgetUpdateHelper.updateSingleWidget(context, manager, WidgetKind.CALENDAR, appWidgetId)
+                val cachedAt = HealthRepository(context).loadCached()?.updatedAtMillis ?: 0L
+                if (System.currentTimeMillis() - cachedAt > 3 * 60 * 1000L) {
+                    WidgetUpdateHelper.enqueueImmediateSync(context)
+                }
             }
             return
         }

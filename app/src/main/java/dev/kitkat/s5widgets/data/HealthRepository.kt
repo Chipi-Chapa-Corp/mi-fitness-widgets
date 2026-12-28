@@ -130,21 +130,17 @@ class HealthRepository(private val context: Context) {
             return null
         }
         val client = HealthConnectClient.getOrCreate(context)
-        val granted = try {
-            client.permissionController.getGrantedPermissions()
-        } catch (e: Exception) {
-            recordSyncDiagnostics(isBackground, false, e.message ?: e::class.java.simpleName)
-            throw e
-        }
-        if (!granted.containsAll(REQUIRED_PERMISSIONS)) {
-            recordSyncDiagnostics(isBackground, false, "Missing core health permissions")
-            return null
-        }
-        if (isBackground && isBackgroundFeatureSupported() &&
-            !granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
-        ) {
-            recordSyncDiagnostics(isBackground, false, "Background read permission not granted")
-            return null
+        if (!isBackground) {
+            val granted = try {
+                client.permissionController.getGrantedPermissions()
+            } catch (e: Exception) {
+                recordSyncDiagnostics(false, false, e.message ?: e::class.java.simpleName)
+                throw e
+            }
+            if (!granted.containsAll(REQUIRED_PERMISSIONS)) {
+                recordSyncDiagnostics(false, false, "Missing core health permissions")
+                return null
+            }
         }
 
         val previous = loadCached()
