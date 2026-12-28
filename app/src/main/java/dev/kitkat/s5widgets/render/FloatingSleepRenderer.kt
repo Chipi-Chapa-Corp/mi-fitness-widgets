@@ -294,7 +294,7 @@ object FloatingSleepRenderer {
         val clipPath = Path().apply {
             addRoundRect(barRect, barH / 2f, barH / 2f, Path.Direction.CW)
         }
-        val alphaScale = if (isLatest) 255 else 196
+        val alphaScale = if (isLatest) 255 else 225
 
         canvas.save()
         canvas.clipPath(clipPath)

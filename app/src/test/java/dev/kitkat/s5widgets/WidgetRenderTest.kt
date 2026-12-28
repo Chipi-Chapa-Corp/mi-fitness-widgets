@@ -80,6 +80,34 @@ class WidgetRenderTest {
     }
 
     @Test
+    fun sleepStageColorsAreDistinctAcrossAllPalettes() {
+        val context = RuntimeEnvironment.getApplication()
+        fun rgbDist(a: Int, b: Int): Double {
+            val dr = Color.red(a) - Color.red(b)
+            val dg = Color.green(a) - Color.green(b)
+            val db = Color.blue(a) - Color.blue(b)
+            return kotlin.math.sqrt((dr * dr + dg * dg + db * db).toDouble())
+        }
+        for (palette in PaletteId.entries) {
+            for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                val c = PaletteResolver.resolve(context, palette, mode)
+                assertTrue(
+                    "$palette/$mode: sleepLight and sleepRem must be visually distinct",
+                    rgbDist(c.sleepLight, c.sleepRem) >= 45.0
+                )
+                assertTrue(
+                    "$palette/$mode: sleepDeep and sleepLight must be visually distinct",
+                    rgbDist(c.sleepDeep, c.sleepLight) >= 45.0
+                )
+                assertTrue(
+                    "$palette/$mode: sleepAwake and sleepRem must be visually distinct",
+                    rgbDist(c.sleepAwake, c.sleepRem) >= 70.0
+                )
+            }
+        }
+    }
+
+    @Test
     fun allFourWidgetsRenderCleanTransparentBitmaps() {
         val context = RuntimeEnvironment.getApplication()
         val today = LocalDate.of(2026, 12, 22)
