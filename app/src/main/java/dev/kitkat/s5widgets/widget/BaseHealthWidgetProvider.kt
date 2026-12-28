@@ -11,6 +11,8 @@ import dev.kitkat.s5widgets.model.WidgetPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
 
 abstract class BaseHealthWidgetProvider(private val kind: WidgetKind) : AppWidgetProvider() {
 
@@ -25,7 +27,7 @@ abstract class BaseHealthWidgetProvider(private val kind: WidgetKind) : AppWidge
         for (id in appWidgetIds) {
             WidgetUpdateHelper.updateSingleWidget(context, appWidgetManager, kind, id, cached)
         }
-        triggerAsyncRefresh(context, appWidgetManager, appWidgetIds)
+        triggerAsyncRefresh(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -49,30 +51,25 @@ abstract class BaseHealthWidgetProvider(private val kind: WidgetKind) : AppWidge
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH) {
-            val manager = AppWidgetManager.getInstance(context)
+            WidgetUpdateHelper.schedulePeriodicSync(context)
             WidgetUpdateHelper.updateAllWidgets(context)
-            val ids = manager.getAppWidgetIds(android.content.ComponentName(context, this::class.java))
-            if (ids.isNotEmpty()) {
-                triggerAsyncRefresh(context, manager, ids)
-            }
+            triggerAsyncRefresh(context)
         }
     }
 
-    private fun triggerAsyncRefresh(
-        context: Context,
-        manager: AppWidgetManager,
-        ids: IntArray
-    ) {
+    private fun triggerAsyncRefresh(context: Context) {
+        val appContext = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val fresh = HealthRepository(context).refreshFromHealthConnect()
-                if (fresh != null) {
-                    for (id in ids) {
-                        WidgetUpdateHelper.updateSingleWidget(context, manager, kind, id, fresh)
-                    }
+                val fresh = withTimeoutOrNull(8_500L) {
+                    runCatching {
+                        HealthRepository(appContext).refreshFromHealthConnect(isBackground = true)
+                    }.getOrNull()
                 }
-            } catch (_: Exception) {
+                if (fresh != null) {
+                    WidgetUpdateHelper.updateAllWidgets(appContext, fresh)
+                }
             } finally {
                 pending.finish()
             }
@@ -87,4 +84,33 @@ abstract class BaseHealthWidgetProvider(private val kind: WidgetKind) : AppWidge
 class SunburstDialWidget : BaseHealthWidgetProvider(WidgetKind.DIAL)
 class FloatingRouteWidget : BaseHealthWidgetProvider(WidgetKind.ROUTE)
 class FloatingSleepWidget : BaseHealthWidgetProvider(WidgetKind.SLEEP)
-class NotchedCalendarWidget : BaseHealthWidgetProvider(WidgetKind.CALENDAR)
+
+class NotchedCalendarWidget : BaseHealthWidgetProvider(WidgetKind.CALENDAR) {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_SELECT_DAY) {
+            val appWidgetId = intent.getIntExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID
+            )
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                val rawDate = intent.getStringExtra(EXTRA_DATE).orEmpty()
+                val prefs = WidgetPrefs(context)
+                val targetDate = rawDate.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val current = prefs.getSelectedCalendarDate(appWidgetId)
+                val next = if (targetDate == null || targetDate == current) null else targetDate
+                prefs.setSelectedCalendarDate(appWidgetId, next)
+
+                val manager = AppWidgetManager.getInstance(context)
+                WidgetUpdateHelper.updateSingleWidget(context, manager, WidgetKind.CALENDAR, appWidgetId)
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
+    companion object {
+        const val ACTION_SELECT_DAY = "dev.kitkat.s5widgets.ACTION_SELECT_DAY"
+        const val EXTRA_DATE = "extra_date"
+    }
+}

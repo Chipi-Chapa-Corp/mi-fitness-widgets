@@ -5,8 +5,11 @@
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_DISTANCE" />
-    <uses-permission android:name="android.permission.health.READ_EXERCISE_ROUTE" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE_ROUTES" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -62,6 +65,19 @@
         </activity-alias>
 
         <receiver
+            android:name=".widget.WidgetSyncReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="dev.kitkat.s5widgets.ACTION_PERIODIC_SYNC" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".widget.SunburstDialWidget"
             android:exported="true"
             android:label="@string/widget_dial_label">
@@ -107,6 +123,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="dev.kitkat.s5widgets.ACTION_REFRESH" />
+                <action android:name="dev.kitkat.s5widgets.ACTION_SELECT_DAY" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

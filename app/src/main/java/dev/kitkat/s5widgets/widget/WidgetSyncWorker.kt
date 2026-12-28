@@ -11,13 +11,18 @@ class WidgetSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        WidgetUpdateHelper.scheduleNextAlarm(applicationContext)
         val repo = HealthRepository(applicationContext)
-        val fresh = try {
-            repo.refreshFromHealthConnect()
+        return try {
+            val fresh = repo.refreshFromHealthConnect(isBackground = true)
+            WidgetUpdateHelper.updateAllWidgets(applicationContext, fresh)
+            Result.success()
+        } catch (_: SecurityException) {
+            WidgetUpdateHelper.updateAllWidgets(applicationContext)
+            Result.success()
         } catch (_: Exception) {
-            null
+            WidgetUpdateHelper.updateAllWidgets(applicationContext)
+            if (runAttemptCount < 3) Result.retry() else Result.success()
         }
-        WidgetUpdateHelper.updateAllWidgets(applicationContext, fresh)
-        return Result.success()
     }
 }

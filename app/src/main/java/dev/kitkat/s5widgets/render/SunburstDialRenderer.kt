@@ -7,8 +7,8 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import dev.kitkat.s5widgets.model.HealthSnapshot
 import dev.kitkat.s5widgets.model.ResolvedColors
+import dev.kitkat.s5widgets.model.SleepStageKind
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -53,20 +53,61 @@ object SunburstDialRenderer {
             canvas.drawLine(x1, y1, x2, y2, stickPaint)
         }
 
-        val sleepStart = snapshot.lastNightSleepStartHour
-        val sleepEnd = snapshot.lastNightSleepEndHour
+        val lastNight = snapshot.sleepNights.lastOrNull()
+        val sleepStart = lastNight?.startHourFromMidnight ?: snapshot.lastNightSleepStartHour
+        val sleepEnd = lastNight?.endHourFromMidnight ?: snapshot.lastNightSleepEndHour
         if (sleepStart != null && sleepEnd != null && sleepEnd > sleepStart) {
             val rSleep = 80f * scale
             val arcRect = RectF(cx - rSleep, cy - rSleep, cx + rSleep, cy + rSleep)
-            val startDeg = sleepStart * 15f - 90f
-            val sweepDeg = ((sleepEnd - sleepStart) * 15f).coerceIn(10f, 210f)
+            val stages = lastNight?.stages.orEmpty()
+            val hasStaged = stages.any { it.kind != SleepStageKind.SLEEPING }
             val sleepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = colors.sleepAccent
                 style = Paint.Style.STROKE
                 strokeWidth = 7.6f * scale
-                strokeCap = Paint.Cap.ROUND
+                strokeCap = Paint.Cap.BUTT
             }
-            canvas.drawArc(arcRect, startDeg, sweepDeg, false, sleepPaint)
+
+            if (hasStaged) {
+                val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+                fun stageColor(kind: SleepStageKind): Int = when (kind) {
+                    SleepStageKind.DEEP -> colors.sleepDeep
+                    SleepStageKind.REM -> colors.sleepRem
+                    SleepStageKind.LIGHT, SleepStageKind.SLEEPING -> colors.sleepLight
+                    SleepStageKind.AWAKE -> colors.sleepAwake
+                }
+                fun drawEndCap(hour: Float, color: Int, thickness: Float) {
+                    val rad = Math.toRadians((hour * 15f - 90f).toDouble())
+                    capPaint.color = color
+                    canvas.drawCircle(
+                        cx + rSleep * cos(rad).toFloat(),
+                        cy + rSleep * sin(rad).toFloat(),
+                        thickness / 2f,
+                        capPaint
+                    )
+                }
+                stages.firstOrNull()?.let { first ->
+                    val thick = if (first.kind == SleepStageKind.AWAKE) 4.4f * scale else 7.6f * scale
+                    drawEndCap(first.startHourFromMidnight, stageColor(first.kind), thick)
+                }
+                stages.lastOrNull()?.let { last ->
+                    val thick = if (last.kind == SleepStageKind.AWAKE) 4.4f * scale else 7.6f * scale
+                    drawEndCap(last.endHourFromMidnight, stageColor(last.kind), thick)
+                }
+                for (seg in stages) {
+                    val segSweep = ((seg.endHourFromMidnight - seg.startHourFromMidnight) * 15f)
+                        .coerceAtLeast(1.2f)
+                    val segStart = seg.startHourFromMidnight * 15f - 90f
+                    sleepPaint.color = stageColor(seg.kind)
+                    sleepPaint.strokeWidth = if (seg.kind == SleepStageKind.AWAKE) 4.4f * scale else 7.6f * scale
+                    canvas.drawArc(arcRect, segStart, segSweep, false, sleepPaint)
+                }
+            } else {
+                sleepPaint.color = colors.sleepAccent
+                sleepPaint.strokeCap = Paint.Cap.ROUND
+                val startDeg = sleepStart * 15f - 90f
+                val sweepDeg = ((sleepEnd - sleepStart) * 15f).coerceIn(10f, 210f)
+                canvas.drawArc(arcRect, startDeg, sweepDeg, false, sleepPaint)
+            }
         }
 
         val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

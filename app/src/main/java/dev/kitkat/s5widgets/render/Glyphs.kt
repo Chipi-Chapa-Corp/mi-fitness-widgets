@@ -25,6 +25,22 @@ object Glyphs {
         return "${h}h ${m}m"
     }
 
+    fun formatSleepCompact(minutes: Int): String {
+        val safe = minutes.coerceAtLeast(0)
+        val h = safe / 60
+        val m = safe % 60
+        return when {
+            h == 0 -> "${m}m"
+            m == 0 -> "${h}h"
+            else -> "${h}h ${m}m"
+        }
+    }
+
+    fun formatHourClock(hourFromMidnight: Float): String {
+        val totalMins = ((hourFromMidnight * 60f).toInt() % 1440 + 1440) % 1440
+        return String.format(Locale.US, "%02d:%02d", totalMins / 60, totalMins % 60)
+    }
+
     fun formatDuration(seconds: Long): String {
         val safe = seconds.coerceAtLeast(0L)
         val h = safe / 3600

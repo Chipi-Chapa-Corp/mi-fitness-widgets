@@ -9,13 +9,41 @@ data class HourlySteps(
     val steps: Long
 )
 
+enum class SleepStageKind(val code: Int) {
+    AWAKE(0),
+    REM(1),
+    LIGHT(2),
+    DEEP(3),
+    SLEEPING(4);
+
+    val isAwake: Boolean get() = this == AWAKE
+
+    companion object {
+        fun fromCode(code: Int): SleepStageKind = entries.firstOrNull { it.code == code } ?: SLEEPING
+    }
+}
+
+data class SleepStageSegment(
+    val startHourFromMidnight: Float,
+    val endHourFromMidnight: Float,
+    val kind: SleepStageKind
+)
+
 data class SleepNight(
     val date: LocalDate,
     val dayInitial: String,
     val startHourFromMidnight: Float,
     val endHourFromMidnight: Float,
-    val durationMinutes: Int
-)
+    val durationMinutes: Int,
+    val awakeMinutes: Int = 0,
+    val deepMinutes: Int = 0,
+    val remMinutes: Int = 0,
+    val lightMinutes: Int = 0,
+    val stages: List<SleepStageSegment> = emptyList()
+) {
+    val hasDetailedStages: Boolean
+        get() = deepMinutes > 0 || remMinutes > 0 || lightMinutes > 0
+}
 
 data class RoutePoint(
     val x: Float,
@@ -73,24 +101,20 @@ data class HealthSnapshot(
                 HourlySteps(20.5f, 420)
             )
 
-            val nights = listOf(
-                Triple(-0.08f, 7.10f, 431),
-                Triple(0.18f, 7.22f, 422),
-                Triple(-0.35f, 7.35f, 462),
-                Triple(0.55f, 6.60f, 363),
-                Triple(2.05f, 8.65f, 396),
-                Triple(1.65f, 9.05f, 444),
-                Triple(0.12f, 7.62f, 450)
-            ).mapIndexed { index, (startH, endH, mins) ->
+            val nightSpecs = listOf(
+                Triple(-0.08f, 7.10f, 14),
+                Triple(0.18f, 7.22f, 8),
+                Triple(-0.35f, 7.35f, 22),
+                Triple(0.55f, 6.60f, 19),
+                Triple(2.05f, 8.65f, 11),
+                Triple(1.65f, 9.05f, 16),
+                Triple(0.12f, 7.62f, 18)
+            )
+            val nights = nightSpecs.mapIndexed { index, (startH, endH, awakeM) ->
                 val d = today.minusDays((6 - index).toLong())
-                SleepNight(
-                    date = d,
-                    dayInitial = d.dayOfWeek.name.first().toString(),
-                    startHourFromMidnight = startH,
-                    endHourFromMidnight = endH,
-                    durationMinutes = mins
-                )
+                buildSampleNight(d, startH, endH, awakeM, index)
             }
+            val avgSleep = nights.sumOf { it.durationMinutes } / nights.size
 
             val routePts = buildList {
                 val n = 48
@@ -117,9 +141,9 @@ data class HealthSnapshot(
             }
 
             val pattern = longArrayOf(
-                5200, 4100, 10900, 7400, 11800, 10500, 3800,
+                5200, 3400, 10900, 7400, 11800, 10500, 2600,
                 7600, 11200, 7200, 4500, 10600, 12100, 7900,
-                4300, 7500, 11400, 10300, 7800, 10900, 7200,
+                3100, 7500, 11400, 10300, 7800, 10900, 7200,
                 11100, 8420
             )
             val daysInMonth = today.lengthOfMonth()
@@ -144,7 +168,7 @@ data class HealthSnapshot(
                 lastNightSleepStartHour = 0.12f,
                 lastNightSleepEndHour = 7.62f,
                 sleepNights = nights,
-                averageSleepMinutes = 454,
+                averageSleepMinutes = avgSleep,
                 lastWorkout = LastWorkout(
                     distanceKm = 5.42,
                     durationSeconds = 29 * 60 + 38,
@@ -156,6 +180,61 @@ data class HealthSnapshot(
                 monthGridDays = grid,
                 updatedAtMillis = System.currentTimeMillis(),
                 isSample = true
+            )
+        }
+
+        private fun buildSampleNight(
+            date: LocalDate,
+            startH: Float,
+            endH: Float,
+            awakeMinutes: Int,
+            seed: Int
+        ): SleepNight {
+            val span = endH - startH
+            val awakeH = awakeMinutes / 60f
+            val weights = listOf(
+                SleepStageKind.LIGHT to 0.11f,
+                SleepStageKind.DEEP to (0.14f + (seed % 3) * 0.015f),
+                SleepStageKind.LIGHT to 0.12f,
+                SleepStageKind.REM to 0.09f,
+                SleepStageKind.AWAKE to (awakeH * 0.55f / span).coerceAtLeast(0.015f),
+                SleepStageKind.DEEP to 0.09f,
+                SleepStageKind.LIGHT to 0.14f,
+                SleepStageKind.REM to 0.11f,
+                SleepStageKind.AWAKE to (awakeH * 0.45f / span).coerceAtLeast(0.012f),
+                SleepStageKind.LIGHT to 0.12f,
+                SleepStageKind.REM to 0.06f
+            )
+            val totalWeight = weights.sumOf { it.second.toDouble() }.toFloat()
+            var cursor = startH
+            val segments = weights.map { (kind, w) ->
+                val next = (cursor + span * (w / totalWeight)).coerceAtMost(endH)
+                SleepStageSegment(cursor, next, kind).also { cursor = next }
+            }
+            var deepM = 0
+            var remM = 0
+            var lightM = 0
+            var actualAwakeM = 0
+            for (seg in segments) {
+                val mins = ((seg.endHourFromMidnight - seg.startHourFromMidnight) * 60f).toInt()
+                when (seg.kind) {
+                    SleepStageKind.DEEP -> deepM += mins
+                    SleepStageKind.REM -> remM += mins
+                    SleepStageKind.LIGHT, SleepStageKind.SLEEPING -> lightM += mins
+                    SleepStageKind.AWAKE -> actualAwakeM += mins
+                }
+            }
+            return SleepNight(
+                date = date,
+                dayInitial = date.dayOfWeek.name.first().toString(),
+                startHourFromMidnight = startH,
+                endHourFromMidnight = endH,
+                durationMinutes = deepM + remM + lightM,
+                awakeMinutes = actualAwakeM,
+                deepMinutes = deepM,
+                remMinutes = remM,
+                lightMinutes = lightM,
+                stages = segments
             )
         }
     }

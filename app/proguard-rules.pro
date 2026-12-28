@@ -1,1 +1,2 @@
 -keep class dev.kitkat.s5widgets.model.** { *; }
+-keep class dev.kitkat.s5widgets.widget.** { *; }

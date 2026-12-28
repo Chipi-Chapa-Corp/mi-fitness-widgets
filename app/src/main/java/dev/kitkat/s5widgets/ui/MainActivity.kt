@@ -83,11 +83,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.Sync
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.kitkat.s5widgets.data.HealthRepository
+import dev.kitkat.s5widgets.data.SyncDiagnostics
 import dev.kitkat.s5widgets.model.HealthSnapshot
 import dev.kitkat.s5widgets.model.PaletteId
 import dev.kitkat.s5widgets.model.PaletteResolver
@@ -109,12 +113,12 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
-    private var permissionCallback: (() -> Unit)? = null
+    private var permissionCallback: ((Set<String>) -> Unit)? = null
 
     private val requestPermissions = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
-    ) {
-        permissionCallback?.invoke()
+    ) { granted ->
+        permissionCallback?.invoke(granted)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -132,9 +136,9 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = scheme) {
                 MainScreen(
-                    onRequestHealthPermissions = { onDone ->
+                    onRequestHealthPermissions = { perms, onDone ->
                         permissionCallback = onDone
-                        requestPermissions.launch(HealthRepository.ALL_PERMISSIONS)
+                        requestPermissions.launch(perms)
                     }
                 )
             }
@@ -144,7 +148,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MainScreen(
-    onRequestHealthPermissions: (() -> Unit) -> Unit
+    onRequestHealthPermissions: (Set<String>, (Set<String>) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -161,43 +165,51 @@ private fun MainScreen(
     var hcAvailable by remember { mutableStateOf(repo.isAvailable()) }
     var hasPermissions by remember { mutableStateOf(false) }
     var hasBgPermission by remember { mutableStateOf(false) }
+    var bgSupported by remember { mutableStateOf(repo.isBackgroundFeatureSupported()) }
     var batteryUnrestricted by remember { mutableStateOf(isBatteryUnrestricted(context)) }
+    var diagnostics by remember { mutableStateOf(repo.loadDiagnostics()) }
     var setupExpanded by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf(WidgetUpdateHelper.resolveSnapshot(context)) }
     var syncing by remember { mutableStateOf(false) }
 
     fun triggerSync() {
+        if (syncing) return
         scope.launch {
             syncing = true
+            hcAvailable = repo.isAvailable()
+            bgSupported = repo.isBackgroundFeatureSupported()
             batteryUnrestricted = isBatteryUnrestricted(context)
-            val ok = withContext(Dispatchers.IO) { repo.hasCorePermissions() }
-            val bg = withContext(Dispatchers.IO) { repo.hasBackgroundPermission() }
+            val ok = withContext(Dispatchers.IO) { runCatching { repo.hasCorePermissions() }.getOrDefault(false) }
+            val bg = withContext(Dispatchers.IO) { runCatching { repo.hasBackgroundPermission() }.getOrDefault(false) }
             hasPermissions = ok
             hasBgPermission = bg
             if (ok && !useSample) {
-                val fresh = withContext(Dispatchers.IO) { repo.refreshFromHealthConnect() }
+                val fresh = withContext(Dispatchers.IO) {
+                    runCatching { repo.refreshFromHealthConnect(isBackground = false) }.getOrNull()
+                }
                 if (fresh != null) {
                     snapshot = fresh
                     WidgetUpdateHelper.updateAllWidgets(context, fresh)
                 }
+                WidgetUpdateHelper.schedulePeriodicSync(context)
             } else {
                 snapshot = WidgetUpdateHelper.resolveSnapshot(context)
                 WidgetUpdateHelper.updateAllWidgets(context, snapshot)
             }
+            diagnostics = repo.loadDiagnostics()
             syncing = false
             revision++
         }
     }
 
     LaunchedEffect(Unit) {
-        hcAvailable = repo.isAvailable()
         triggerSync()
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                batteryUnrestricted = isBatteryUnrestricted(context)
+                triggerSync()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -262,14 +274,36 @@ private fun MainScreen(
                 SetupChecklistCard(
                     hasData = !snapshot.isSample,
                     hcAvailable = hcAvailable,
-                    hasPermissions = hasPermissions && hasBgPermission,
+                    hasPermissions = hasPermissions,
+                    bgSupported = bgSupported,
+                    hasBgPermission = hasBgPermission,
+                    diagnostics = diagnostics,
                     batteryUnrestricted = batteryUnrestricted,
                     onMiFitness = { openMiFitness(context) },
                     onHealthConnect = {
                         if (!hcAvailable) {
                             openHealthConnectPlayStore(context)
                         } else {
-                            onRequestHealthPermissions { triggerSync() }
+                            val req = repo.coreRequestPermissions() + repo.backgroundRequestPermissions()
+                            onRequestHealthPermissions(req) { granted ->
+                                if (!granted.containsAll(HealthRepository.REQUIRED_PERMISSIONS)) {
+                                    openHealthConnectSettings(context)
+                                }
+                                triggerSync()
+                            }
+                        }
+                    },
+                    onBackgroundAccess = {
+                        val bgPerms = repo.backgroundRequestPermissions()
+                        if (bgPerms.isEmpty()) {
+                            openHealthConnectSettings(context)
+                        } else {
+                            onRequestHealthPermissions(bgPerms) { granted ->
+                                if (!granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)) {
+                                    openHealthConnectSettings(context)
+                                }
+                                triggerSync()
+                            }
                         }
                     },
                     onBattery = { openAppBatterySettings(context) }
@@ -372,11 +406,24 @@ private fun SetupChecklistCard(
     hasData: Boolean,
     hcAvailable: Boolean,
     hasPermissions: Boolean,
+    bgSupported: Boolean,
+    hasBgPermission: Boolean,
+    diagnostics: SyncDiagnostics,
     batteryUnrestricted: Boolean,
     onMiFitness: () -> Unit,
     onHealthConnect: () -> Unit,
+    onBackgroundAccess: () -> Unit,
     onBattery: () -> Unit
 ) {
+    val bgMeta = when {
+        !hasBgPermission -> "Required for background widget sync"
+        diagnostics.lastBgSyncAtMillis > 0L && diagnostics.lastBgSyncOk -> {
+            val minsAgo = ((System.currentTimeMillis() - diagnostics.lastBgSyncAtMillis) / 60_000L).coerceAtLeast(0L)
+            if (minsAgo < 1L) "Synced just now" else "Synced ${minsAgo}m ago"
+        }
+        diagnostics.lastBgSyncError != null -> diagnostics.lastBgSyncError
+        else -> "Every 15 min · active"
+    }
     Surface(
         shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -402,6 +449,16 @@ private fun SetupChecklistCard(
                 external = false,
                 onClick = onHealthConnect
             )
+            if (hcAvailable && bgSupported) {
+                SetupActionRow(
+                    icon = Icons.Rounded.Sync,
+                    title = "Background sync",
+                    meta = bgMeta,
+                    done = hasBgPermission,
+                    external = false,
+                    onClick = onBackgroundAccess
+                )
+            }
             SetupActionRow(
                 icon = Icons.Rounded.Bolt,
                 title = "Battery",
@@ -813,11 +870,29 @@ private fun isBatteryUnrestricted(context: Context): Boolean {
 }
 
 private fun openAppBatterySettings(context: Context) {
+    if (!isBatteryUnrestricted(context)) {
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching { context.startActivity(direct) }.isSuccess
+        if (opened) return
+    }
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
         data = Uri.fromParts("package", context.packageName, null)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     context.startActivity(intent)
+}
+
+private fun openHealthConnectSettings(context: Context) {
+    val hcIntent = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val opened = runCatching { context.startActivity(hcIntent) }.isSuccess
+    if (!opened) {
+        Toast.makeText(context, "Settings → Health Connect → S5 Widgets", Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun pinWidget(context: Context, kind: WidgetKind) {

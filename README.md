@@ -26,11 +26,11 @@
 
 ## Features
 
-- **4 signature matte widgets** — 24h Rhythm sunburst dial (`2×2`), frameless GPS Last Route (`2×2`), 7-night floating Sleep Bars (`4×2`), and dual-cutout Steps Calendar with merged streak capsules (`4×3`).
+- **4 signature matte widgets** — 24h Rhythm sunburst dial (`2×2`), frameless GPS Last Route (`2×2`), 7-night floating Sleep Bars with stage breakdown & wakes (`4×2`), and interactive dual-cutout Steps Calendar with daily progress rings & merged streak capsules (`4×3`).
 - **Keeps stock Mi Fitness intact** — Reads locally from Android Health Connect so Pet Park, watchfaces, notifications, and firmware updates stay untouched.
 - **Material You + curated palettes** — Live Android 12+ wallpaper colors plus `Sage`, `Mono`, `Sand`, and `Cobalt`, configurable globally, per widget type, or per placed instance.
-- **Tap to open Mi Fitness** — Every widget launches Mi Fitness directly; long-press → **Settings** customizes that widget on the fly.
-- **Background sync** — Periodic 15-minute `WorkManager` refresh with `READ_HEALTH_DATA_IN_BACKGROUND`.
+- **Interactive calendar & Mi Fitness tap** — Tap any past day on the Steps Calendar to inspect its step count (tap the steps pill to open Mi Fitness); long-press → **Settings** customizes any widget on the fly.
+- **Reliable background sync** — Dual 15-minute `WorkManager` + `AlarmManager` schedule with `READ_HEALTH_DATA_IN_BACKGROUND` and midnight/boot refresh.
 
 ## Build from source
 

@@ -1,7 +1,9 @@
 package dev.kitkat.s5widgets.data
 
 import android.content.Context
+import android.os.Build
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseRouteResult
@@ -19,39 +21,75 @@ import dev.kitkat.s5widgets.model.HourlySteps
 import dev.kitkat.s5widgets.model.LastWorkout
 import dev.kitkat.s5widgets.model.RoutePoint
 import dev.kitkat.s5widgets.model.SleepNight
+import dev.kitkat.s5widgets.model.SleepStageKind
+import dev.kitkat.s5widgets.model.SleepStageSegment
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.Period
 import java.time.ZoneId
 import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.min
+
+data class SyncDiagnostics(
+    val lastSyncAtMillis: Long,
+    val lastBgSyncAtMillis: Long,
+    val lastBgSyncOk: Boolean,
+    val lastBgSyncError: String?
+)
 
 class HealthRepository(private val context: Context) {
 
     private val cachePrefs = context.getSharedPreferences("s5_health_cache", Context.MODE_PRIVATE)
 
     companion object {
+        private const val PERMISSION_READ_EXERCISE_ROUTES = "android.permission.health.READ_EXERCISE_ROUTES"
+
         val REQUIRED_PERMISSIONS: Set<String> = setOf(
             HealthPermission.getReadPermission(StepsRecord::class),
             HealthPermission.getReadPermission(SleepSessionRecord::class),
             HealthPermission.getReadPermission(ExerciseSessionRecord::class),
             HealthPermission.getReadPermission(DistanceRecord::class)
         )
-
-        val ALL_PERMISSIONS: Set<String> = REQUIRED_PERMISSIONS + setOf(
-            HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND,
-            "android.permission.health.READ_EXERCISE_ROUTE"
-        )
     }
 
     fun sdkStatus(): Int = HealthConnectClient.getSdkStatus(context)
 
     fun isAvailable(): Boolean = sdkStatus() == HealthConnectClient.SDK_AVAILABLE
+
+    fun isBackgroundFeatureSupported(): Boolean {
+        if (!isAvailable()) return false
+        val client = HealthConnectClient.getOrCreate(context)
+        return client.features.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    }
+
+    fun isHistoryFeatureSupported(): Boolean {
+        if (!isAvailable()) return false
+        val client = HealthConnectClient.getOrCreate(context)
+        return client.features.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY
+        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    }
+
+    fun coreRequestPermissions(): Set<String> = buildSet {
+        addAll(REQUIRED_PERMISSIONS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            add(PERMISSION_READ_EXERCISE_ROUTES)
+        }
+    }
+
+    fun backgroundRequestPermissions(): Set<String> = buildSet {
+        if (isBackgroundFeatureSupported()) {
+            add(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+        }
+        if (isHistoryFeatureSupported()) {
+            add(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
+        }
+    }
 
     suspend fun hasCorePermissions(): Boolean {
         if (!isAvailable()) return false
@@ -61,32 +99,92 @@ class HealthRepository(private val context: Context) {
 
     suspend fun hasBackgroundPermission(): Boolean {
         if (!isAvailable()) return false
+        if (!isBackgroundFeatureSupported()) return true
         val granted = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
         return granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
     }
 
-    suspend fun refreshFromHealthConnect(): HealthSnapshot? {
-        if (!isAvailable()) return null
-        val client = HealthConnectClient.getOrCreate(context)
-        val granted = client.permissionController.getGrantedPermissions()
-        if (!granted.containsAll(REQUIRED_PERMISSIONS)) return null
+    fun loadDiagnostics(): SyncDiagnostics = SyncDiagnostics(
+        lastSyncAtMillis = cachePrefs.getLong("last_sync_at", 0L),
+        lastBgSyncAtMillis = cachePrefs.getLong("last_bg_sync_at", 0L),
+        lastBgSyncOk = cachePrefs.getBoolean("last_bg_sync_ok", false),
+        lastBgSyncError = cachePrefs.getString("last_bg_sync_error", null)
+    )
 
+    private fun recordSyncDiagnostics(isBackground: Boolean, ok: Boolean, error: String?) {
+        val now = System.currentTimeMillis()
+        val edit = cachePrefs.edit()
+        if (ok) edit.putLong("last_sync_at", now)
+        if (isBackground) {
+            edit.putLong("last_bg_sync_at", now)
+            edit.putBoolean("last_bg_sync_ok", ok)
+            if (error == null) edit.remove("last_bg_sync_error")
+            else edit.putString("last_bg_sync_error", error.take(180))
+        }
+        edit.apply()
+    }
+
+    suspend fun refreshFromHealthConnect(isBackground: Boolean = false): HealthSnapshot? {
+        if (!isAvailable()) {
+            recordSyncDiagnostics(isBackground, false, "Health Connect unavailable")
+            return null
+        }
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = try {
+            client.permissionController.getGrantedPermissions()
+        } catch (e: Exception) {
+            recordSyncDiagnostics(isBackground, false, e.message ?: e::class.java.simpleName)
+            throw e
+        }
+        if (!granted.containsAll(REQUIRED_PERMISSIONS)) {
+            recordSyncDiagnostics(isBackground, false, "Missing core health permissions")
+            return null
+        }
+        if (isBackground && isBackgroundFeatureSupported() &&
+            !granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+        ) {
+            recordSyncDiagnostics(isBackground, false, "Background read permission not granted")
+            return null
+        }
+
+        val previous = loadCached()
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val nowInstant = Instant.now()
         val startOfToday = today.atStartOfDay(zone).toInstant()
 
-        val todaySteps = readTodayTotalSteps(client, startOfToday, nowInstant)
-        val hourlySteps = readHourlySteps(client, startOfToday, nowInstant, zone)
-        val sleepNights = readRecentSleep(client, today, zone)
+        var primaryFailure: Throwable? = null
+        val todaySteps = runCatching { readTodayTotalSteps(client, startOfToday, nowInstant) }
+            .onFailure { primaryFailure = it }
+            .getOrElse { previous?.todaySteps ?: 0L }
+
+        if (primaryFailure is SecurityException) {
+            val err = primaryFailure!!
+            recordSyncDiagnostics(isBackground, false, err.message ?: "SecurityException")
+            throw err
+        }
+
+        val hourlySteps = runCatching { readHourlySteps(client, startOfToday, nowInstant, zone) }
+            .getOrElse { previous?.hourlySteps ?: emptyList() }
+
+        val sleepNights = runCatching { readRecentSleep(client, today, zone) }
+            .getOrElse { previous?.sleepNights ?: emptyList() }
         val lastNight = sleepNights.lastOrNull()
         val avgSleep = if (sleepNights.isEmpty()) 0 else sleepNights.sumOf { it.durationMinutes } / sleepNights.size
-        val lastWorkout = readLastWorkout(client, nowInstant)
+
+        val lastWorkout = runCatching { readLastWorkout(client, nowInstant) }
+            .getOrElse { previous?.lastWorkout }
 
         val firstOfMonth = today.withDayOfMonth(1)
         val mondayOfFirstWeek = firstOfMonth.minusDays((firstOfMonth.dayOfWeek.value - 1).toLong())
         val earliestDate = mondayOfFirstWeek.minusDays(4)
-        val dailyStepsMap = readDailyStepsMap(client, earliestDate, today)
+        val dailyStepsMap = runCatching { readDailyStepsMap(client, earliestDate, today, zone, todaySteps) }
+            .getOrElse {
+                buildMap {
+                    previous?.previousEarDays?.forEach { put(it.date, it.steps) }
+                    previous?.monthGridDays?.forEach { put(it.date, it.steps) }
+                }
+            }
 
         val prevEar = (4 downTo 1).map { offset ->
             val d = mondayOfFirstWeek.minusDays(offset.toLong())
@@ -119,6 +217,7 @@ class HealthRepository(private val context: Context) {
             isSample = false
         )
         saveCache(snapshot)
+        recordSyncDiagnostics(isBackground, ok = primaryFailure == null, error = primaryFailure?.message)
         return snapshot
     }
 
@@ -173,35 +272,8 @@ class HealthRepository(private val context: Context) {
                 timeRangeFilter = TimeRangeFilter.between(start, end)
             )
         )
-        val byWakeDate = mutableMapOf<LocalDate, SleepSessionRecord>()
-        for (rec in response.records) {
-            val wakeLocal = rec.endTime.atZone(zone)
-            val wakeDate = wakeLocal.toLocalDate()
-            val existing = byWakeDate[wakeDate]
-            val dur = Duration.between(rec.startTime, rec.endTime).toMinutes()
-            val prevDur = existing?.let { Duration.between(it.startTime, it.endTime).toMinutes() } ?: -1L
-            if (dur > prevDur && dur >= 90L) {
-                byWakeDate[wakeDate] = rec
-            }
-        }
-
-        return (6 downTo 0).mapNotNull { offset ->
-            val d = today.minusDays(offset.toLong())
-            val rec = byWakeDate[d] ?: return@mapNotNull null
-            val startZ = rec.startTime.atZone(zone)
-            val endZ = rec.endTime.atZone(zone)
-            val midnight = d.atStartOfDay(zone).toInstant()
-            val startHours = Duration.between(midnight, startZ.toInstant()).toMinutes() / 60f
-            val endHours = Duration.between(midnight, endZ.toInstant()).toMinutes() / 60f
-            val durMins = Duration.between(rec.startTime, rec.endTime).toMinutes().toInt()
-            SleepNight(
-                date = d,
-                dayInitial = d.dayOfWeek.name.first().toString(),
-                startHourFromMidnight = startHours,
-                endHourFromMidnight = endHours,
-                durationMinutes = durMins
-            )
-        }
+        val rawSessions = response.records.map { SleepAnalyzer.fromRecord(it) }
+        return SleepAnalyzer.analyzeNights(rawSessions, today, zone, days = 7)
     }
 
     private suspend fun readLastWorkout(
@@ -275,7 +347,9 @@ class HealthRepository(private val context: Context) {
     private suspend fun readDailyStepsMap(
         client: HealthConnectClient,
         startDate: LocalDate,
-        endDate: LocalDate
+        endDate: LocalDate,
+        zone: ZoneId,
+        todaySteps: Long
     ): Map<LocalDate, Long> {
         val startLdt = startDate.atStartOfDay()
         val endLdt = endDate.plusDays(1).atStartOfDay()
@@ -286,10 +360,27 @@ class HealthRepository(private val context: Context) {
                 timeRangeSlicer = Period.ofDays(1)
             )
         )
-        return buildMap {
+        val map = buildMap {
             for (bucket in grouped) {
                 val steps = bucket.result[StepsRecord.COUNT_TOTAL] ?: 0L
-                put(bucket.startTime.toLocalDate(), steps)
+                if (steps > 0L) put(bucket.startTime.toLocalDate(), steps)
+            }
+        }
+        if (map.isNotEmpty() || todaySteps == 0L) return map
+
+        val startInstant = startDate.atStartOfDay(zone).toInstant()
+        val endInstant = endDate.plusDays(1).atStartOfDay(zone).toInstant()
+        val fallback = client.aggregateGroupByDuration(
+            AggregateGroupByDurationRequest(
+                metrics = setOf(StepsRecord.COUNT_TOTAL),
+                timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant),
+                timeRangeSlicer = Duration.ofDays(1)
+            )
+        )
+        return buildMap {
+            for (bucket in fallback) {
+                val steps = bucket.result[StepsRecord.COUNT_TOTAL] ?: 0L
+                if (steps > 0L) put(bucket.startTime.atZone(zone).toLocalDate(), steps)
             }
         }
     }
@@ -322,6 +413,20 @@ class HealthRepository(private val context: Context) {
                             .put("s", n.startHourFromMidnight.toDouble())
                             .put("e", n.endHourFromMidnight.toDouble())
                             .put("m", n.durationMinutes)
+                            .put("w", n.awakeMinutes)
+                            .put("dp", n.deepMinutes)
+                            .put("rm", n.remMinutes)
+                            .put("lt", n.lightMinutes)
+                            .put("st", JSONArray().apply {
+                                n.stages.forEach { seg ->
+                                    put(
+                                        JSONObject()
+                                            .put("s", seg.startHourFromMidnight.toDouble())
+                                            .put("e", seg.endHourFromMidnight.toDouble())
+                                            .put("k", seg.kind.code)
+                                    )
+                                }
+                            })
                     )
                 }
             })
@@ -379,12 +484,28 @@ class HealthRepository(private val context: Context) {
         val nightsArr = o.getJSONArray("sleepNights")
         val nights = (0 until nightsArr.length()).map { i ->
             val n = nightsArr.getJSONObject(i)
+            val stagesArr = n.optJSONArray("st")
+            val stages = if (stagesArr != null) {
+                (0 until stagesArr.length()).map { j ->
+                    val seg = stagesArr.getJSONObject(j)
+                    SleepStageSegment(
+                        startHourFromMidnight = seg.getDouble("s").toFloat(),
+                        endHourFromMidnight = seg.getDouble("e").toFloat(),
+                        kind = SleepStageKind.fromCode(seg.getInt("k"))
+                    )
+                }
+            } else emptyList()
             SleepNight(
                 date = LocalDate.parse(n.getString("d")),
                 dayInitial = n.getString("i"),
                 startHourFromMidnight = n.getDouble("s").toFloat(),
                 endHourFromMidnight = n.getDouble("e").toFloat(),
-                durationMinutes = n.getInt("m")
+                durationMinutes = n.getInt("m"),
+                awakeMinutes = n.optInt("w", 0),
+                deepMinutes = n.optInt("dp", 0),
+                remMinutes = n.optInt("rm", 0),
+                lightMinutes = n.optInt("lt", 0),
+                stages = stages
             )
         }
         val workout = if (o.has("workout")) {

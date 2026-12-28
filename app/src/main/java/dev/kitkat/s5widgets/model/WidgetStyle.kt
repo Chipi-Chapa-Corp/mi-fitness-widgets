@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import androidx.core.graphics.ColorUtils
+import java.time.LocalDate
 
 enum class WidgetKind(val key: String, val title: String) {
     DIAL("dial", "24h Rhythm"),
@@ -51,6 +52,10 @@ data class ResolvedColors(
     val sleepAccent: Int,
     val sleepBarShort: Int,
     val sleepBarNow: Int,
+    val sleepDeep: Int,
+    val sleepLight: Int,
+    val sleepRem: Int,
+    val sleepAwake: Int,
     val guideLine: Int,
     val routeStroke: Int,
     val routeHalo: Int
@@ -85,6 +90,10 @@ object PaletteResolver {
         val accent1Dark = context.getColor(android.R.color.system_accent1_200)
         val accent2Light = context.getColor(android.R.color.system_accent2_500)
         val accent2Dark = context.getColor(android.R.color.system_accent2_200)
+        val accent2DeepLight = context.getColor(android.R.color.system_accent2_700)
+        val accent2DeepDark = context.getColor(android.R.color.system_accent2_500)
+        val accent3Light = context.getColor(android.R.color.system_accent3_500)
+        val accent3Dark = context.getColor(android.R.color.system_accent3_200)
         val neutralLight = context.getColor(android.R.color.system_neutral1_50)
         val neutralDark = context.getColor(android.R.color.system_neutral1_900)
         val neutralMidDark = context.getColor(android.R.color.system_neutral2_800)
@@ -107,6 +116,10 @@ object PaletteResolver {
                 sleepAccent = accent2Dark,
                 sleepBarShort = ColorUtils.setAlphaComponent(accent2Dark, 112),
                 sleepBarNow = Color.parseColor("#EDF2FF"),
+                sleepDeep = accent2DeepDark,
+                sleepLight = accent2Dark,
+                sleepRem = accent3Dark,
+                sleepAwake = Color.parseColor("#E89B6C"),
                 guideLine = ColorUtils.setAlphaComponent(Color.WHITE, 34),
                 routeStroke = Color.parseColor("#F4F6FA"),
                 routeHalo = ColorUtils.setAlphaComponent(neutralDark, 175)
@@ -127,7 +140,11 @@ object PaletteResolver {
                 stepPrevBg = ColorUtils.setAlphaComponent(accent1Light, 128),
                 sleepAccent = accent2Light,
                 sleepBarShort = ColorUtils.setAlphaComponent(accent2Light, 112),
-                sleepBarNow = context.getColor(android.R.color.system_accent2_700),
+                sleepBarNow = accent2DeepLight,
+                sleepDeep = accent2DeepLight,
+                sleepLight = accent2Light,
+                sleepRem = accent3Light,
+                sleepAwake = Color.parseColor("#D4723C"),
                 guideLine = ColorUtils.setAlphaComponent(Color.parseColor("#16181E"), 34),
                 routeStroke = Color.parseColor("#16181E"),
                 routeHalo = ColorUtils.setAlphaComponent(neutralLight, 200)
@@ -152,6 +169,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#7D8FD4"),
             sleepBarShort = Color.parseColor("#444D73"),
             sleepBarNow = Color.parseColor("#DCE4FF"),
+            sleepDeep = Color.parseColor("#4B5DB8"),
+            sleepLight = Color.parseColor("#8A9BE0"),
+            sleepRem = Color.parseColor("#76C8B8"),
+            sleepAwake = Color.parseColor("#E59668"),
             guideLine = ColorUtils.setAlphaComponent(Color.WHITE, 46),
             routeStroke = Color.parseColor("#F4F6FA"),
             routeHalo = Color.parseColor("#99101218")
@@ -173,6 +194,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#5A6BA8"),
             sleepBarShort = Color.parseColor("#A7B2D6"),
             sleepBarNow = Color.parseColor("#2D3C78"),
+            sleepDeep = Color.parseColor("#2E3E82"),
+            sleepLight = Color.parseColor("#7C8DC9"),
+            sleepRem = Color.parseColor("#2F8A7B"),
+            sleepAwake = Color.parseColor("#D46F38"),
             guideLine = ColorUtils.setAlphaComponent(Color.BLACK, 42),
             routeStroke = Color.parseColor("#181920"),
             routeHalo = Color.parseColor("#C8FFFFFF")
@@ -196,6 +221,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#A0A0AA"),
             sleepBarShort = Color.parseColor("#4A4A52"),
             sleepBarNow = Color.parseColor("#FFFFFF"),
+            sleepDeep = Color.parseColor("#60606A"),
+            sleepLight = Color.parseColor("#9C9CA6"),
+            sleepRem = Color.parseColor("#E4E4EC"),
+            sleepAwake = Color.parseColor("#E08E5A"),
             guideLine = ColorUtils.setAlphaComponent(Color.WHITE, 46),
             routeStroke = Color.parseColor("#FFFFFF"),
             routeHalo = Color.parseColor("#990F0F12")
@@ -217,6 +246,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#54545E"),
             sleepBarShort = Color.parseColor("#B0B0B8"),
             sleepBarNow = Color.parseColor("#18181C"),
+            sleepDeep = Color.parseColor("#222228"),
+            sleepLight = Color.parseColor("#7C7C86"),
+            sleepRem = Color.parseColor("#4D5C70"),
+            sleepAwake = Color.parseColor("#CC6A35"),
             guideLine = ColorUtils.setAlphaComponent(Color.BLACK, 42),
             routeStroke = Color.parseColor("#141416"),
             routeHalo = Color.parseColor("#CCFFFFFF")
@@ -240,6 +273,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#B59D84"),
             sleepBarShort = Color.parseColor("#5C5044"),
             sleepBarNow = Color.parseColor("#F0DFC8"),
+            sleepDeep = Color.parseColor("#7A6352"),
+            sleepLight = Color.parseColor("#BCA68E"),
+            sleepRem = Color.parseColor("#92B8A6"),
+            sleepAwake = Color.parseColor("#E68A5C"),
             guideLine = ColorUtils.setAlphaComponent(Color.WHITE, 46),
             routeStroke = Color.parseColor("#F5EFE6"),
             routeHalo = Color.parseColor("#99181512")
@@ -261,6 +298,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#7D6955"),
             sleepBarShort = Color.parseColor("#C6B9AA"),
             sleepBarNow = Color.parseColor("#4D3E30"),
+            sleepDeep = Color.parseColor("#4E3D2E"),
+            sleepLight = Color.parseColor("#A38E78"),
+            sleepRem = Color.parseColor("#4D8272"),
+            sleepAwake = Color.parseColor("#D96236"),
             guideLine = ColorUtils.setAlphaComponent(Color.BLACK, 42),
             routeStroke = Color.parseColor("#201D1A"),
             routeHalo = Color.parseColor("#CCF6F2EB")
@@ -284,6 +325,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#9E8CE8"),
             sleepBarShort = Color.parseColor("#4F4775"),
             sleepBarNow = Color.parseColor("#DFD8FF"),
+            sleepDeep = Color.parseColor("#5E4EC2"),
+            sleepLight = Color.parseColor("#9B8CE8"),
+            sleepRem = Color.parseColor("#6AC5E8"),
+            sleepAwake = Color.parseColor("#E89668"),
             guideLine = ColorUtils.setAlphaComponent(Color.WHITE, 46),
             routeStroke = Color.parseColor("#F2F5FC"),
             routeHalo = Color.parseColor("#9911141E")
@@ -305,6 +350,10 @@ object PaletteResolver {
             sleepAccent = Color.parseColor("#5D4BB5"),
             sleepBarShort = Color.parseColor("#B2A7DF"),
             sleepBarNow = Color.parseColor("#382A7D"),
+            sleepDeep = Color.parseColor("#372882"),
+            sleepLight = Color.parseColor("#8475CF"),
+            sleepRem = Color.parseColor("#2182B0"),
+            sleepAwake = Color.parseColor("#D46C35"),
             guideLine = ColorUtils.setAlphaComponent(Color.BLACK, 42),
             routeStroke = Color.parseColor("#151821"),
             routeHalo = Color.parseColor("#CCF4F7FC")
@@ -376,10 +425,23 @@ class WidgetPrefs(context: Context) {
         edit.apply()
     }
 
+    fun getSelectedCalendarDate(appWidgetId: Int): LocalDate? {
+        val raw = prefs.getString("wid_cal_date_$appWidgetId", null) ?: return null
+        return runCatching { LocalDate.parse(raw) }.getOrNull()
+    }
+
+    fun setSelectedCalendarDate(appWidgetId: Int, date: LocalDate?) {
+        val edit = prefs.edit()
+        if (date == null) edit.remove("wid_cal_date_$appWidgetId")
+        else edit.putString("wid_cal_date_$appWidgetId", date.toString())
+        edit.apply()
+    }
+
     fun clearWidget(appWidgetId: Int) {
         prefs.edit()
             .remove("wid_palette_$appWidgetId")
             .remove("wid_theme_$appWidgetId")
+            .remove("wid_cal_date_$appWidgetId")
             .apply()
     }
 
